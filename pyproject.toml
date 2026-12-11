@@ -19,6 +19,7 @@ rag-lab = "app.cli:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["postgres: integration tests requiring PostgreSQL (TEST_DATABASE_URL)"]
 
 [tool.ruff]
 line-length = 100

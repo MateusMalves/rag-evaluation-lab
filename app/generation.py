@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from app.evaluators import LexicalGroundednessEvaluator
 from app.retrieval import SearchHit
 from app.text import split_sentences, tokenize
 
@@ -19,22 +20,20 @@ class Citation:
 class GeneratedAnswer:
     text: str
     citations: list[Citation] = field(default_factory=list)
-    groundedness: float = 0.0
+    # Lexical diagnostic only: with this extractive generator it is 1.0 by
+    # construction, so it is not evidence of semantic quality. See
+    # app.evaluators.LexicalGroundednessEvaluator.
+    lexical_groundedness: float = 0.0
+
+    @property
+    def groundedness(self) -> float:
+        """Deprecated alias for lexical_groundedness."""
+        return self.lexical_groundedness
 
 
 def groundedness(answer_text: str, cited_texts: list[str]) -> float:
-    """Heuristic: share of answer content tokens present in cited chunks.
-
-    1.0 means every content word of the answer appears in its citations.
-    It is a lexical proxy, not semantic faithfulness — documented as such.
-    """
-    answer_tokens = set(tokenize(answer_text))
-    if not answer_tokens:
-        return 0.0
-    cited_tokens: set[str] = set()
-    for text in cited_texts:
-        cited_tokens.update(tokenize(text))
-    return round(len(answer_tokens & cited_tokens) / len(answer_tokens), 6)
+    """Deprecated alias: lexical diagnostic, not semantic faithfulness."""
+    return LexicalGroundednessEvaluator().evaluate(answer_text, cited_texts)
 
 
 class ExtractiveGenerator:
@@ -53,7 +52,7 @@ class ExtractiveGenerator:
             return GeneratedAnswer(
                 text="I could not find relevant passages in the indexed documents.",
                 citations=[],
-                groundedness=0.0,
+                lexical_groundedness=0.0,
             )
         query_terms = set(tokenize(question))
         # Relative score floor: weak hits sharing a generic term ("production")
@@ -105,7 +104,7 @@ class ExtractiveGenerator:
         return GeneratedAnswer(
             text=text,
             citations=citations,
-            groundedness=groundedness(
+            lexical_groundedness=groundedness(
                 " ".join(s for s, _ in chosen), [h.chunk.text for _, h in chosen]
             ),
         )

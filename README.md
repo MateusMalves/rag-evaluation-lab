@@ -29,7 +29,7 @@ flowchart LR
     subgraph Evaluation
         LQ[Labelled QA set<br/>relevant doc slugs] --> H[Harness]
         H --> R
-        H --> M[recall@k · MRR · citation<br/>precision/coverage · groundedness]
+        H --> M[recall@k · MRR · citation<br/>precision/coverage · claim support]
         M --> DB
     end
     API[FastAPI service] --> Q
@@ -45,11 +45,20 @@ computes:
 | Metric | Meaning |
 |---|---|
 | `recall@k` | Share of relevant documents present in the top-k retrieved chunks |
+| `precision@k` | Share of the top-k slots holding a relevant document (duplicates count once) |
+| `nDCG@k` | Ranking quality with graded relevance (gain 2^grade − 1) |
 | `MRR` | Mean reciprocal rank of the first relevant document |
-| `citation_precision` | Share of citations pointing at relevant documents |
+| `document_relevance_precision` | Share of citations pointing at relevant documents — document relevance only, not excerpt support |
+| `claim_support_rate` | Share of answer claims supported by the cited excerpts (deterministic lexical rules + exact number match) |
 | `citation_coverage` | Share of relevant documents cited at least once |
-| `groundedness` | Lexical heuristic: share of answer content tokens present in cited chunks (a proxy, **not** semantic faithfulness) |
-| `keyword_hit_rate` | Share of expected answer keywords actually present |
+| `lexical_groundedness` | **Diagnostic only**: share of answer content tokens present in cited chunks. With the extractive generator it is 1.0 by construction and cannot distinguish a good generator from a bad one, nor see negation |
+| `keyword_hit_rate` | Share of expected keywords present as normalized token phrases (not substring) |
+
+Evaluators are substitutable (`app/evaluators.py` protocols): a semantic
+evaluator can replace the lexical groundedness/claim-support rules when a
+real generator exists, without changing the harness. Tests include
+contradictory answers that score lexical groundedness 1.0, documenting the
+limit instead of hiding it.
 
 Runs are persisted (`eval_runs` table, full per-question detail as JSON), so
 metric history is queryable and regressions are visible. Ranking is
@@ -61,12 +70,37 @@ On the bundled fictional corpus (6 documents about an imaginary company,
 
 ```
 recall@5            1.000
+precision@5         0.200
+nDCG@5              1.000
 MRR                 1.000
-citation precision  1.000
+doc relevance prec  0.938
+claim support rate  1.000
 citation coverage   1.000
-groundedness        1.000  (lexical heuristic)
+lexical grounded.   1.000  (diagnostic only, by construction)
 keyword hit rate    0.938
 ```
+
+A second, harder benchmark (`--benchmark hard`: 14 larger documents, 20
+questions — paraphrases, synonyms, multi-document answers, unanswerable and
+ambiguous questions, lexically similar distractors) is built to fail in
+measurable ways. Measured locally at top_k=5:
+
+```
+recall@5            0.850
+precision@5         0.210
+nDCG@5              0.783
+MRR                 0.785
+doc relevance prec  0.600
+claim support rate  1.000
+citation coverage   0.775
+lexical grounded.   1.000  (diagnostic only, by construction)
+keyword hit rate    0.550
+```
+
+The failures are the point: unanswerable questions still return passages
+(no abstention), a synonym question ("who leads a major outage") misses its
+document entirely, and keyword hits collapse under paraphrase. These
+numbers describe this fictional set only; they support no general claim.
 
 These numbers say the harness works on a toy corpus, nothing more. The
 interesting use is pointing it at a real corpus with real labels and watching
@@ -84,6 +118,7 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 python -m app.cli evaluate --seed          # seed corpus + run evaluation
 python -m app.cli evaluate --json          # full per-question report
+python -m app.cli evaluate --benchmark hard  # harder 20-question benchmark
 uvicorn app.main:app --reload              # API on http://localhost:8000
 ```
 
@@ -114,29 +149,38 @@ posted to `/evaluations/run`.
   the top score cannot be cited) to protect citation precision.
 - **SQLAlchemy storage** for documents, chunks and eval runs; SQLite locally,
   PostgreSQL via `DATABASE_URL` (Compose wires it up).
-- **Light suffix stemming** so "backed"/"backs"/"backups" meet; deliberately
-  not a real stemmer.
+- **Light suffix stemming** so "backed"/"backs"/"backups" all meet at
+  "back" (tested); deliberately not a real stemmer.
+- **Corpus-version invalidation**: every ingestion bumps a `corpus_state`
+  version row in the same transaction; each process checks it before
+  searching and rebuilds its in-memory index when another instance changed
+  the corpus (tested with two instances).
 
 ## Limitations
 
 - No semantic search: synonyms and paraphrases with no shared vocabulary will
   miss. Embeddings would slot in behind the same index interface.
-- Groundedness is lexical overlap, not entailment; an answer can score 1.0
-  and still misread its citations (the extractive generator cannot, by
-  construction, but a real LLM could — which is why the metric exists).
+- Lexical groundedness is a diagnostic, not entailment and not evidence of
+  semantic quality: the extractive generator copies sentences from the
+  cited chunks, so it scores 1.0 by construction, and a contradictory
+  answer ("backups are not encrypted") also scores 1.0. Claim support is
+  likewise lexical rules, not a semantic judge.
 - Relevance labels are document-level, not chunk-level; recall@k over chunks
   of the same document is deduplicated by slug.
-- The in-memory index rebuilds from the database on change; fine at lab
-  scale, not a serving architecture for millions of chunks.
-- Sample corpus and questions are fictional and tiny by design.
+- The in-memory index rebuilds wholesale when the corpus version changes;
+  fine at lab scale, not a serving architecture for millions of chunks.
+- Both corpora are fictional; the sample set is tiny by design and the hard
+  set (14 documents, 20 questions) is still far too small for conclusions
+  beyond regression-testing the harness itself.
 
 ## Tests
 
 ```bash
-python -m pytest -q        # 31 tests: chunking, BM25 ranking, metric math,
+python -m pytest -q        # 41 tests + 2 PostgreSQL-gated: chunking, BM25, metrics,
                            # citations, evaluation harness, API end to end
 ruff check app tests && ruff format --check app tests
 ```
 
-CI (`.github/workflows/ci.yml`) runs lint, format check, tests, a CLI
-evaluation smoke test, and a Docker image build.
+CI (`.github/workflows/ci.yml`) runs lint, format check, tests, PostgreSQL
+integration tests against a real Postgres service, a CLI evaluation smoke
+test, and a Docker image build.

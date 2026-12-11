@@ -19,6 +19,7 @@ def main(argv: list[str] | None = None) -> int:
     evaluate.add_argument("--database-url", default=None)
     evaluate.add_argument("--top-k", type=int, default=5)
     evaluate.add_argument("--seed", action="store_true", help="seed corpus first")
+    evaluate.add_argument("--benchmark", choices=["sample", "hard"], default="sample")
     evaluate.add_argument("--json", action="store_true", help="print full JSON report")
 
     args = parser.parse_args(argv)
@@ -40,22 +41,25 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.seed:
         lab.seed_sample_corpus()
-    if len(lab.index()) == 0:
+    if args.benchmark == "sample" and len(lab.index()) == 0:
         print(
             "No documents indexed. Run with --seed or ingest documents first.",
             file=sys.stderr,
         )
         return 2
-    report, run_id = lab.evaluate(top_k=args.top_k)
+    report, run_id = lab.evaluate(top_k=args.top_k, benchmark=args.benchmark)
     if args.json:
         print(json.dumps({"run_id": run_id, **report.to_dict()}, indent=2))
         return 0
     print(f"Evaluation run #{run_id}  (top_k={report.top_k}, questions={report.question_count})")
     print(f"  recall@{report.top_k}        {report.recall_at_k:.3f}")
+    print(f"  precision@{report.top_k}     {report.precision_at_k:.3f}")
+    print(f"  nDCG@{report.top_k}          {report.ndcg_at_k:.3f}")
     print(f"  MRR               {report.mrr:.3f}")
-    print(f"  citation precision {report.citation_precision:.3f}")
+    print(f"  doc relevance prec {report.document_relevance_precision:.3f}")
+    print(f"  claim support rate {report.claim_support_rate:.3f}")
     print(f"  citation coverage  {report.citation_coverage:.3f}")
-    print(f"  groundedness       {report.groundedness:.3f}  (lexical heuristic)")
+    print(f"  lexical grounded.  {report.lexical_groundedness:.3f}  (diagnostic only)")
     print(f"  keyword hit rate   {report.keyword_hit_rate:.3f}")
     for result in report.results:
         mark = "ok " if result.recall_at_k == 1.0 else "MISS"

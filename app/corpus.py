@@ -15,6 +15,16 @@ class LabelledQuestion:
     question: str
     relevant_doc_slugs: tuple[str, ...]
     expected_keywords: tuple[str, ...] = ()
+    # Graded relevance for nDCG: (slug, grade) pairs, higher is more relevant.
+    # Defaults to grade 1 for every relevant slug.
+    relevance_grades: tuple[tuple[str, int], ...] = ()
+    category: str = ""
+
+    @property
+    def grades(self) -> dict[str, int]:
+        if self.relevance_grades:
+            return dict(self.relevance_grades)
+        return {slug: 1 for slug in self.relevant_doc_slugs}
 
 
 # Entirely fictional corpus about an imaginary company, "Nimbus Tools".

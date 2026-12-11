@@ -28,13 +28,15 @@ class AskIn(BaseModel):
 
 class LabelledQuestionIn(BaseModel):
     question: str = Field(min_length=1)
-    relevant_doc_slugs: list[str] = Field(min_length=1)
+    relevant_doc_slugs: list[str] = []
     expected_keywords: list[str] = []
+    relevance_grades: dict[str, int] = {}
 
 
 class EvaluateIn(BaseModel):
     top_k: int = Field(default=5, ge=1, le=50)
     questions: list[LabelledQuestionIn] | None = None
+    benchmark: str = Field(default="sample", pattern=r"^(sample|hard)$")
 
 
 def create_app(lab: RagLab | None = None) -> FastAPI:
@@ -103,7 +105,8 @@ def create_app(lab: RagLab | None = None) -> FastAPI:
         return {
             "question": payload.question,
             "answer": answer.text,
-            "groundedness": answer.groundedness,
+            "lexical_groundedness": answer.lexical_groundedness,
+            "groundedness_note": "lexical diagnostic, not semantic faithfulness",
             "citations": [asdict(c) for c in answer.citations],
             "generator": "extractive-mock (not an LLM)",
         }
@@ -117,10 +120,16 @@ def create_app(lab: RagLab | None = None) -> FastAPI:
                     question=q.question,
                     relevant_doc_slugs=tuple(q.relevant_doc_slugs),
                     expected_keywords=tuple(q.expected_keywords),
+                    relevance_grades=tuple(q.relevance_grades.items()),
                 )
                 for q in payload.questions
             ]
-        report, run_id = lab.evaluate(questions, top_k=payload.top_k)
+        try:
+            report, run_id = lab.evaluate(
+                questions, top_k=payload.top_k, benchmark=payload.benchmark
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         return {"run_id": run_id, **report.to_dict()}
 
     @app.get("/evaluations")
@@ -131,10 +140,13 @@ def create_app(lab: RagLab | None = None) -> FastAPI:
                 "top_k": run.top_k,
                 "question_count": run.question_count,
                 "recall_at_k": run.recall_at_k,
+                "precision_at_k": run.precision_at_k,
+                "ndcg_at_k": run.ndcg_at_k,
                 "mrr": run.mrr,
-                "citation_precision": run.citation_precision,
+                "document_relevance_precision": run.citation_precision,
+                "claim_support_rate": run.claim_support_rate,
                 "citation_coverage": run.citation_coverage,
-                "groundedness": run.groundedness,
+                "lexical_groundedness": run.groundedness,
                 "keyword_hit_rate": run.keyword_hit_rate,
                 "created_at": run.created_at.isoformat() if run.created_at else None,
             }

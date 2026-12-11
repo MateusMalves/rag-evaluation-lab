@@ -52,6 +52,19 @@ class Chunk(Base):
     document: Mapped[Document] = relationship(back_populates="chunks")
 
 
+class CorpusState(Base):
+    """Singleton row (id=1) whose version bumps on every corpus change.
+
+    Every process checks this version before searching, so an instance
+    rebuilds its in-memory index when another instance ingested a document.
+    """
+
+    __tablename__ = "corpus_state"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class EvalRun(Base):
     __tablename__ = "eval_runs"
 
@@ -59,6 +72,9 @@ class EvalRun(Base):
     top_k: Mapped[int] = mapped_column(Integer)
     question_count: Mapped[int] = mapped_column(Integer)
     recall_at_k: Mapped[float] = mapped_column()
+    precision_at_k: Mapped[float] = mapped_column(default=0.0)
+    ndcg_at_k: Mapped[float] = mapped_column(default=0.0)
+    claim_support_rate: Mapped[float] = mapped_column(default=0.0)
     mrr: Mapped[float] = mapped_column()
     citation_precision: Mapped[float] = mapped_column()
     citation_coverage: Mapped[float] = mapped_column()
