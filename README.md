@@ -47,9 +47,9 @@ computes:
 | `recall@k` | Share of relevant documents present in the top-k retrieved chunks |
 | `precision@k` | Share of the top-k slots holding a relevant document (duplicates count once) |
 | `nDCG@k` | Ranking quality with graded relevance (gain 2^grade − 1) |
-| `MRR` | Mean reciprocal rank of the first relevant document |
+| `MRR` | Mean reciprocal rank of the first relevant document (document-level: duplicate chunks count once) |
 | `document_relevance_precision` | Share of citations pointing at relevant documents — document relevance only, not excerpt support |
-| `claim_support_rate` | Share of answer claims supported by the cited excerpts (deterministic lexical rules + exact number match) |
+| `claim_support_rate` | Share of answer claims supported by the cited excerpts (deterministic lexical rules + exact number match). **1.0 here by construction**: the extractive generator selects sentences directly from the cited excerpts, so this tests the evaluation infrastructure, not the ability to detect claims invented by a real generator |
 | `citation_coverage` | Share of relevant documents cited at least once |
 | `lexical_groundedness` | **Diagnostic only**: share of answer content tokens present in cited chunks. With the extractive generator it is 1.0 by construction and cannot distinguish a good generator from a bad one, nor see negation |
 | `keyword_hit_rate` | Share of expected keywords present as normalized token phrases (not substring) |
@@ -74,7 +74,7 @@ precision@5         0.200
 nDCG@5              1.000
 MRR                 1.000
 doc relevance prec  0.938
-claim support rate  1.000
+claim support rate  1.000  (by construction, see below)
 citation coverage   1.000
 lexical grounded.   1.000  (diagnostic only, by construction)
 keyword hit rate    0.938
@@ -89,9 +89,9 @@ measurable ways. Measured locally at top_k=5:
 recall@5            0.850
 precision@5         0.210
 nDCG@5              0.783
-MRR                 0.785
+MRR                 0.787
 doc relevance prec  0.600
-claim support rate  1.000
+claim support rate  1.000  (by construction, see below)
 citation coverage   0.775
 lexical grounded.   1.000  (diagnostic only, by construction)
 keyword hit rate    0.550
@@ -164,7 +164,13 @@ posted to `/evaluations/run`.
   semantic quality: the extractive generator copies sentences from the
   cited chunks, so it scores 1.0 by construction, and a contradictory
   answer ("backups are not encrypted") also scores 1.0. Claim support is
-  likewise lexical rules, not a semantic judge.
+  likewise lexical rules, not a semantic judge, and it also reaches 1.0 in
+  both benchmarks above for the same reason: the extractive generator
+  selects sentences directly from the cited excerpts. That is a useful
+  test of the evaluation infrastructure, but it does not demonstrate any
+  ability to detect claims invented by a real generator — that needs a
+  generator that can actually invent claims, judged by the substitutable
+  evaluator interface.
 - Relevance labels are document-level, not chunk-level; recall@k over chunks
   of the same document is deduplicated by slug.
 - The in-memory index rebuilds wholesale when the corpus version changes;

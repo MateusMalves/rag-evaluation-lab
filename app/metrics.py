@@ -43,10 +43,15 @@ def precision_at_k(
 
 
 def reciprocal_rank(retrieved_doc_slugs: list[str], relevant_doc_slugs: set[str]) -> float:
-    """1/rank of the first relevant document, 0 if none retrieved."""
+    """1/rank of the first relevant document, 0 if none retrieved.
+
+    Document-level, like recall/precision/nDCG: duplicate chunks of one
+    document count once, at their first rank, so
+    ["document-a", "document-a", "document-b"] puts document-b at rank 2.
+    """
     if not relevant_doc_slugs:
         return 1.0 if not retrieved_doc_slugs else 0.0
-    for index, slug in enumerate(retrieved_doc_slugs, start=1):
+    for index, slug in enumerate(_deduped(retrieved_doc_slugs), start=1):
         if slug in relevant_doc_slugs:
             return round(1 / index, 6)
     return 0.0

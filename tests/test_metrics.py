@@ -22,6 +22,8 @@ def test_reciprocal_rank():
     assert reciprocal_rank(["x", "a"], {"a"}) == 0.5
     assert reciprocal_rank(["x", "y", "a"], {"a"}) == round(1 / 3, 6)
     assert reciprocal_rank(["x"], {"a"}) == 0.0
+    # Document-level: duplicate chunks count once, so document-b is rank 2.
+    assert reciprocal_rank(["document-a", "document-a", "document-b"], {"document-b"}) == 0.5
 
 
 def test_citation_precision_and_coverage():

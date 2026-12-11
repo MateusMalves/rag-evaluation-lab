@@ -69,7 +69,11 @@ class LexicalClaimSupportEvaluator:
     there verbatim. This catches 'relevant document, wrong excerpt' (the
     retention paragraph does not support a backup-frequency claim) and
     invented figures, but not negation or paraphrase; a semantic evaluator
-    can replace it behind the same protocol.
+    can replace it behind the same protocol. Note it scores 1.0 on the
+    bundled benchmarks by construction, because the extractive generator
+    selects sentences directly from the cited excerpts: that exercises
+    the evaluation infrastructure, it does not demonstrate detecting
+    claims invented by a real generator.
     """
 
     name = "lexical-claim-support"

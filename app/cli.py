@@ -57,7 +57,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  nDCG@{report.top_k}          {report.ndcg_at_k:.3f}")
     print(f"  MRR               {report.mrr:.3f}")
     print(f"  doc relevance prec {report.document_relevance_precision:.3f}")
-    print(f"  claim support rate {report.claim_support_rate:.3f}")
+    print(f"  claim support rate {report.claim_support_rate:.3f}  (by construction)")
     print(f"  citation coverage  {report.citation_coverage:.3f}")
     print(f"  lexical grounded.  {report.lexical_groundedness:.3f}  (diagnostic only)")
     print(f"  keyword hit rate   {report.keyword_hit_rate:.3f}")
